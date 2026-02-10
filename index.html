@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>MorseAES – Secure Offline Messaging</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.2.0/crypto-js.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+  <style>
+    :root {
+      --bg: #f8fbff;
+      --card: #ffffff;
+      --text: #1e293b;
+      --text-light: #64748b;
+      --primary: #4a90e2;
+      --primary-dark: #357abd;
+      --border: #e2e8f0;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --shadow: 0 10px 25px rgba(0,0,0,0.06);
+      --transition: all 0.3s ease;
+    }
+
+    [data-theme="dark"] {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #e2e8f0;
+      --text-light: #94a3b8;
+      --primary: #60a5fa;
+      --primary-dark: #3b82f6;
+      --border: #334155;
+      --shadow: 0 10px 25px rgba(0,0,0,0.4);
+    }
+
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      min-height: 100vh;
+      transition: var(--transition);
+    }
+
+    header {
+      background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+      color: white;
+      text-align: center;
+      padding: 3rem 1rem 3.5rem;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.15);
+      position: relative;
+      animation: fadeInDown 0.8s ease-out;
+    }
+
+    @keyframes fadeInDown {
+      from { opacity: 0; transform: translateY(-30px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 2.8rem;
+      font-weight: 700;
+      letter-spacing: -1px;
+    }
+
+    header p {
+      margin: 0.6rem 0 0;
+      font-size: 1.15rem;
+      opacity: 0.95;
+    }
+
+    .theme-toggle {
+      position: absolute;
+      top: 1.2rem;
+      right: 1.5rem;
+      background: rgba(255,255,255,0.2);
+      border: none;
+      color: white;
+      font-size: 1.4rem;
+      padding: 0.6rem;
+      border-radius: 50%;
+      cursor: pointer;
+      transition: var(--transition);
+    }
+
+    .theme-toggle:hover { background: rgba(255,255,255,0.35); transform: scale(1.1); }
+
+    .container {
+      max-width: 1000px;
+      margin: 0 auto;
+      padding: 2.5rem 1.2rem 3rem;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2rem;
+    }
+
+    @media (max-width: 900px) {
+      .container {
+        grid-template-columns: 1fr;
+        padding: 1.8rem 1rem 2.5rem;
+        gap: 1.8rem;
+      }
+    }
+
+    .card {
+      background: var(--card);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      border: 1px solid var(--border);
+      transition: var(--transition);
+    }
+
+    .card:hover { transform: translateY(-5px); box-shadow: 0 15px 35px rgba(0,0,0,0.12); }
+
+    .card-header {
+      background: linear-gradient(to right, var(--primary), var(--primary-dark));
+      color: white;
+      padding: 1.3rem 1.6rem;
+      font-size: 1.3rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 0.8rem;
+    }
+
+    .card-body {
+      padding: 1.8rem;
+    }
+
+    label {
+      display: block;
+      margin: 0 0 0.6rem;
+      font-weight: 500;
+      color: var(--text-light);
+    }
+
+    input[type="password"],
+    textarea {
+      width: 100%;
+      padding: 0.9rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-family: 'Courier New', monospace;
+      font-size: 1.05rem;
+      background: var(--bg);
+      color: var(--text);
+      transition: var(--transition);
+    }
+
+    input:focus, textarea:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(74,144,226,0.2);
+      outline: none;
+    }
+
+    button {
+      background: var(--primary);
+      color: white;
+      border: none;
+      padding: 0.9rem 1.8rem;
+      border-radius: 8px;
+      font-size: 1.05rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: var(--transition);
+      margin: 1.2rem 0.6rem 0.6rem 0;
+    }
+
+    button:hover { background: var(--primary-dark); transform: translateY(-2px); }
+
+    .output {
+      background: rgba(74,144,226,0.05);
+      border: 1px solid rgba(74,144,226,0.2);
+      border-radius: 8px;
+      padding: 1.2rem;
+      margin-top: 1.2rem;
+      white-space: pre-wrap;
+      word-break: break-all;
+      font-family: 'Courier New', monospace;
+      font-size: 0.98rem;
+      line-height: 1.6;
+      color: var(--text);
+    }
+
+    .error { color: var(--danger); font-weight: 500; margin-top: 0.6rem; }
+
+    /* Modal */
+    .modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.65);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.4s ease;
+    }
+
+    .modal.show { opacity: 1; visibility: visible; }
+
+    .modal-content {
+      background: var(--card);
+      color: var(--text);
+      max-width: 480px;
+      width: 90%;
+      border-radius: 16px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.4);
+      padding: 2rem;
+      position: relative;
+      animation: slideIn 0.4s ease-out;
+    }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(40px) scale(0.95); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .modal-close {
+      position: absolute;
+      top: 1rem;
+      right: 1.2rem;
+      font-size: 1.6rem;
+      cursor: pointer;
+      color: var(--text-light);
+      transition: var(--transition);
+    }
+
+    .modal-close:hover { color: var(--danger); transform: rotate(90deg); }
+
+    .modal h2 {
+      margin: 0 0 1rem;
+      color: var(--danger);
+      font-size: 1.5rem;
+    }
+
+    .modal ul {
+      padding-left: 1.4rem;
+      margin: 1rem 0;
+    }
+
+    .dont-show {
+      margin-top: 1.5rem;
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      color: var(--text-light);
+    }
+
+    footer {
+      text-align: center;
+      padding: 2.5rem 1rem 2rem;
+      color: var(--text-light);
+      font-size: 0.95rem;
+      border-top: 1px solid var(--border);
+    }
+
+    footer a { color: var(--primary); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body data-theme="dark">
+
+  <header>
+    <h1>MorseAES</h1>
+    <p>Encrypt messages with AES-256 → Morse code • Decode securely offline</p>
+    <button class="theme-toggle" id="themeToggle" aria-label="Toggle theme">
+      <i class="fas fa-moon"></i>
+    </button>
+  </header>
+
+  <div class="container">
+    <!-- Encode Card -->
+    <div class="card">
+      <div class="card-header"><i class="fas fa-lock"></i> Send – Encrypt & Encode</div>
+      <div class="card-body">
+        <label for="passwordEncode">Shared Password (DEFAULT: "MySuperSecret123!")</label>
+        <input type="password" id="passwordEncode" value="MySuperSecret123!" placeholder="Your secret password">
+        <label for="plainText">Message</label>
+        <textarea id="plainText" rows="5" placeholder="Write your message here...">hello this is a secret test</textarea>
+        <button onclick="encodeAndShow()">Encode to Morse</button>
+        <div id="encodeResult" class="output"></div>
+      </div>
+    </div>
+
+    <!-- Decode Card -->
+    <div class="card">
+      <div class="card-header"><i class="fas fa-unlock"></i> Receive – Decode & Decrypt</div>
+      <div class="card-body">
+        <label for="passwordDecode">Shared Password  (DEFAULT: "MySuperSecret123!")</label>
+        <input type="password" id="passwordDecode" value="MySuperSecret123!" placeholder="Same password">
+        <label for="receivedMorse">Received Morse Code</label>
+        <textarea id="receivedMorse" rows="7" placeholder="Paste full Morse string (with END)..."></textarea>
+        <button onclick="decodeAndShow()">Decode & Decrypt</button>
+        <div id="decodeResult" class="output"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Warning Modal -->
+  <div class="modal" id="warningModal">
+    <div class="modal-content">
+      <span class="modal-close" id="closeWarning">&times;</span>
+      <h2>Important Security Notice</h2>
+      <p><strong>Never share your password over radio, text, email, or any digital channel.</strong></p>
+      <p>Always exchange passwords <strong>in person only</strong> because:</p>
+      <ul>
+        <li>Any transmitted password can be intercepted and used to read all your messages.</li>
+        <li>Even encrypted channels (Signal, WhatsApp) can be compromised or logged.</li>
+        <li>Physical exchange (USB, paper, voice in private) is the only truly secure method for this tool.</li>
+        <li>Once the password leaks, all past and future messages using it become readable.</li>
+      </ul>
+      <div class="dont-show">
+        <input type="checkbox" id="dontShowWarning">
+        <label for="dontShowWarning">Don't show this again</label>
+      </div>
+      <button style="margin-top:1.5rem;" onclick="closeWarningModal()">I Understand</button>
+    </div>
+  </div>
+
+  <!-- Tutorial Modal -->
+  <div class="modal" id="tutorialModal">
+    <div class="modal-content">
+      <span class="modal-close" id="closeTutorial">&times;</span>
+      <h2 style="color:#4a90e2;">Quick Tutorial</h2>
+      <ol style="padding-left:1.4rem; margin:1rem 0;">
+        <li><strong>Share password only in person</strong> (never over radio or digital).</li>
+        <li>Type your message → click <strong>Encode to Morse</strong>.</li>
+        <li>Copy the full Morse string (the long line that ends with <code>. -. -..</code>).</li>
+        <li>Send that Morse over your radio.</li>
+        <li>Receiver pastes the Morse → click <strong>Decode & Decrypt</strong>.</li>
+      </ol>
+      <div class="dont-show">
+        <input type="checkbox" id="dontShowTutorial">
+        <label for="dontShowTutorial">Don't show tutorial again</label>
+      </div>
+      <button style="margin-top:1.5rem;" onclick="closeTutorialModal()">Got it</button>
+    </div>
+  </div>
+
+  <footer>
+    <p>Made With ❤️ From Avrix.</p>
+    <p>© 2026 VoxyB89. All rights reserved.</p>
+    <p>MorseAES • Offline AES-256 + Morse Code Tool • 
+      <a href="https://github.com/VoxyB89/MorseAES" target="_blank"><i class="fab fa-github"></i> GitHub</a>
+    </p>
+    <p>Share passwords face-to-face only. Use responsibly.</p>
+  </footer>
+
+  <script>
+    // Theme toggle
+    const toggle = document.getElementById('themeToggle');
+    const body = document.body;
+    const currentTheme = localStorage.getItem('theme') || 'light';
+    body.setAttribute('data-theme', currentTheme);
+    toggle.innerHTML = currentTheme === 'dark' ? '<i class="fas fa-sun"></i>' : '<i class="fas fa-moon"></i>';
+    toggle.addEventListener('click', () => {
+      const newTheme = body.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      body.setAttribute('data-theme', newTheme);
+      localStorage.setItem('theme', newTheme);
+      toggle.innerHTML = newTheme === 'dark' ? '<i class="fas fa-sun"></i>' : '<i class="fas fa-moon"></i>';
+    });
+
+    // Warning modal
+    const warningModal = document.getElementById('warningModal');
+    const closeWarningBtn = document.getElementById('closeWarning');
+    const dontShowWarning = document.getElementById('dontShowWarning');
+
+    function closeWarningModal() {
+      warningModal.classList.remove('show');
+      if (dontShowWarning.checked) localStorage.setItem('hideWarning', 'true');
+      // Show tutorial after warning (if not hidden)
+      if (!localStorage.getItem('hideTutorial')) {
+        setTimeout(() => tutorialModal.classList.add('show'), 400);
+      }
+    }
+    closeWarningBtn.onclick = closeWarningModal;
+
+    // Tutorial modal
+    const tutorialModal = document.getElementById('tutorialModal');
+    const closeTutorialBtn = document.getElementById('closeTutorial');
+    const dontShowTutorial = document.getElementById('dontShowTutorial');
+
+    function closeTutorialModal() {
+      tutorialModal.classList.remove('show');
+      if (dontShowTutorial.checked) localStorage.setItem('hideTutorial', 'true');
+    }
+    closeTutorialBtn.onclick = closeTutorialModal;
+
+    // Show warning (or tutorial if warning already hidden)
+    if (!localStorage.getItem('hideWarning')) {
+      setTimeout(() => warningModal.classList.add('show'), 800);
+    } else if (!localStorage.getItem('hideTutorial')) {
+      setTimeout(() => tutorialModal.classList.add('show'), 800);
+    }
+
+    // Morse & Crypto logic
+    const MORSE_CODE_DICT = {
+      'A': '.-', 'B': '-...', 'C': '-.-.', 'D': '-..', 'E': '.', 'F': '..-.',
+      'G': '--.', 'H': '....', 'I': '..', 'J': '.---', 'K': '-.-', 'L': '.-..',
+      'M': '--', 'N': '-.', 'O': '---', 'P': '.--.', 'Q': '--.-', 'R': '.-.',
+      'S': '...', 'T': '-', 'U': '..-', 'V': '...-', 'W': '.--', 'X': '-..-',
+      'Y': '-.--', 'Z': '--..',
+      '0': '-----', '1': '.----', '2': '..---', '3': '...--', '4': '....-',
+      '5': '.....', '6': '-....', '7': '--...', '8': '---..', '9': '----.',
+      ' ': '/', '.': '.-.-.-', ',': '--..--', '?': '..--..', '!': '-.-.--',
+      '/': '-..-.', '(': '-.--.', ')': '-.--.-', '&': '.-...', ':': '---...',
+      ';': '-.-.-.', '=': '-...-', '+': '.-.-.', '-': '-....-', '_': '..--.-',
+      '"': '.-..-.', '$': '...-..-', '@': '.--.-.'
+    };
+    const REVERSE_MORSE = Object.fromEntries(Object.entries(MORSE_CODE_DICT).map(([k, v]) => [v, k]));
+
+    function textToMorse(text) { return text.toUpperCase().split('').map(c => MORSE_CODE_DICT[c] || c).join(' '); }
+    function morseToText(morse) {
+      const words = morse.trim().split(' / ');
+      return words.map(word => word.split(' ').filter(Boolean).map(code => REVERSE_MORSE[code] || code).join('')).join(' ');
+    }
+
+    function encodeAndShow() {
+      const pw = document.getElementById('passwordEncode').value.trim();
+      const msg = document.getElementById('plainText').value.trim();
+      if (!pw || !msg) {
+        document.getElementById('encodeResult').innerHTML = '<span class="error">Password and message required.</span>';
+        return;
+      }
+      const encBase64 = CryptoJS.AES.encrypt(msg, pw).toString();
+      const hex = CryptoJS.enc.Hex.stringify(CryptoJS.enc.Base64.parse(encBase64));
+      const morse = textToMorse(hex);
+      const endMorse = textToMorse('END'); // . -. -..
+      const full = morse + ' / ' + endMorse;
+      let out = `<strong>Original:</strong> ${msg}<br><br>`;
+      out += `<strong>Encrypted (base64):</strong><br>${encBase64}<br><br>`;
+      out += `<strong>Hex:</strong><br>${hex}<br><br>`;
+      out += `<strong>Morse:</strong><br>${morse}<br><br>`;
+      out += `<strong>Full transmit string:</strong><br><strong style="color:var(--primary); word-break:break-all;">${full}</strong>`;
+      document.getElementById('encodeResult').innerHTML = out;
+    }
+
+    function decodeAndShow() {
+      const pw = document.getElementById('passwordDecode').value.trim();
+      const input = document.getElementById('receivedMorse').value.trim();
+      if (!pw || !input) {
+        document.getElementById('decodeResult').innerHTML = '<span class="error">Password and Morse code required.</span>';
+        return;
+      }
+      // Fixed: look for the actual Morse of END (. -. -..)
+      if (!input.toUpperCase().includes('. -. -..')) {
+        document.getElementById('decodeResult').innerHTML = '<span class="error">Morse must include END marker (. -. -..).</span>';
+        return;
+      }
+      // Split on the Morse END
+      let morseClean = input.split(/ \/?\s*\. -. -../i)[0].trim();
+      const hex = morseToText(morseClean);
+      let base64;
+      try {
+        base64 = CryptoJS.enc.Base64.stringify(CryptoJS.enc.Hex.parse(hex));
+      } catch {
+        document.getElementById('decodeResult').innerHTML = '<span class="error">Invalid Morse or hex format.</span>';
+        return;
+      }
+      try {
+        const bytes = CryptoJS.AES.decrypt(base64, pw);
+        const original = bytes.toString(CryptoJS.enc.Utf8) || '[empty or failed]';
+        let out = `<strong>Cleaned Morse:</strong><br>${morseClean}<br><br>`;
+        out += `<strong>Hex:</strong><br>${hex}<br><br>`;
+        out += `<strong>Base64:</strong><br>${base64}<br><br>`;
+        out += `<strong>Decrypted:</strong><br><strong style="color:var(--success); font-size:1.1em;">${original}</strong>`;
+        document.getElementById('decodeResult').innerHTML = out;
+      } catch (e) {
+        document.getElementById('decodeResult').innerHTML = '<span class="error">Decryption failed – wrong password or bad data.</span>';
+      }
+    }
+  </script>
+</body>
+
+</html>
+
